@@ -1,6 +1,6 @@
 // Service worker: guarda o app no aparelho para funcionar sem internet.
 // Ao alterar qualquer arquivo do app, aumente a versão abaixo.
-const VERSAO = 'oficina-v2';
+const VERSAO = 'autoscan-v3';
 const ARQUIVOS = [
   './',
   'index.html',
@@ -12,11 +12,26 @@ const ARQUIVOS = [
   'js/busca.js',
   'js/diagnostico.js',
   'js/dtc.js',
+  'js/icones.js',
   'js/memoria.js',
   'js/obd.js',
-  'icons/icon.svg',
+  'icons/favicon-32.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'icons/icon-maskable.svg',
+  'icons/icon.svg',
+  'icons/logo-horizontal.svg',
+  'icons/simbolo.svg',
+  'fonts/barlow-condensed-latin-600-normal.woff2',
+  'fonts/barlow-condensed-latin-700-normal.woff2',
+  'fonts/barlow-latin-400-normal.woff2',
+  'fonts/barlow-latin-500-normal.woff2',
+  'fonts/barlow-latin-600-normal.woff2',
+  'fonts/barlow-latin-700-normal.woff2',
+  'fonts/ibm-plex-mono-latin-500-normal.woff2',
+  'fonts/ibm-plex-mono-latin-600-normal.woff2',
+  'fonts/orbitron-latin-900-normal.woff2',
 ];
 
 self.addEventListener('install', e => {

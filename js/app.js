@@ -4,6 +4,7 @@ import { descreverDTC } from './dtc.js';
 import * as memoria from './memoria.js';
 import { ELM327, SimuladorELM327, suporte } from './obd.js';
 import { GRUPOS, achadosPara, achadoPorId } from './achados-visuais.js';
+import { icone, aplicarIcones } from './icones.js';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
@@ -22,26 +23,26 @@ function aviso(msg) {
 // Botão que pede um segundo toque para confirmar ações perigosas
 function doisToques(botao, acao) {
   let armado = false, t;
-  const textoOriginal = botao.textContent;
+  const textoOriginal = botao.innerHTML;
   botao.addEventListener('click', () => {
     if (!armado) {
       armado = true;
       botao.classList.add('confirmar');
       botao.textContent = 'Toque de novo para confirmar';
-      t = setTimeout(() => { armado = false; botao.classList.remove('confirmar'); botao.textContent = textoOriginal; }, 3000);
+      t = setTimeout(() => { armado = false; botao.classList.remove('confirmar'); botao.innerHTML = textoOriginal; }, 3000);
       return;
     }
     clearTimeout(t);
     armado = false;
     botao.classList.remove('confirmar');
-    botao.textContent = textoOriginal;
+    botao.innerHTML = textoOriginal;
     acao();
   });
 }
 
 // ---------------- abas ----------------
 function abrirAba(nome) {
-  $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
+  $$('.aba').forEach(b => b.dataset.aba === nome ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $$('.painel').forEach(p => p.classList.toggle('ativo', p.id === 'aba-' + nome));
   if (nome === 'historico') renderHistorico();
   if (nome === 'base') renderBase();
@@ -110,7 +111,7 @@ async function adicionarArquivos(lista) {
 function renderFotos() {
   $('#fotos-previa').innerHTML = fotosPendentes.map((f, i) => `
     <div class="foto"><img src="${f.url}" alt="Foto ${i + 1} do atendimento" data-ampliar="${f.url}">
-      <button type="button" data-remover-foto="${i}" aria-label="Remover foto">✕</button></div>`).join('');
+      <button type="button" data-remover-foto="${i}" aria-label="Remover foto">${icone('x')}</button></div>`).join('');
 }
 
 function limparFotos() {
@@ -150,13 +151,13 @@ function renderAchados() {
   const grupos = GRUPOS.filter(g => disponiveis.some(a => a.grupo === g.id));
   if (grupoAberto && !grupos.some(g => g.id === grupoAberto)) grupoAberto = null;
   $('#grupos-achados').innerHTML = grupos.map(g =>
-    `<button type="button" class="chip${g.id === grupoAberto ? ' grupo-ativo' : ''}" data-grupo="${g.id}">${esc(g.rotulo)}</button>`).join('');
+    `<button type="button" class="chip${g.id === grupoAberto ? ' grupo-ativo' : ''}" data-grupo="${g.id}" aria-expanded="${g.id === grupoAberto}">${icone(g.icone)} ${esc(g.rotulo)}</button>`).join('');
   $('#opcoes-achados').innerHTML = grupoAberto ? disponiveis.filter(a => a.grupo === grupoAberto).map(a =>
-    `<button type="button" class="chip${achadosSel.has(a.id) ? ' marcado' : ''}" data-achado="${a.id}">${achadosSel.has(a.id) ? '✔ ' : ''}${esc(a.rotulo)}</button>`).join('') : '';
+    `<button type="button" class="chip${achadosSel.has(a.id) ? ' marcado' : ''}" data-achado="${a.id}" aria-pressed="${achadosSel.has(a.id)}">${achadosSel.has(a.id) ? icone('check') : ''}${esc(a.rotulo)}</button>`).join('') : '';
   $('#achados-marcados').innerHTML = [...achadosSel].map(id => {
     const a = achadoPorId(id);
     const g = GRUPOS.find(x => x.id === a.grupo);
-    return `<button type="button" class="chip marcado" data-achado="${a.id}" title="Toque para desmarcar">${esc(g.rotulo.split(' ')[0])} ${esc(a.rotulo)} ✕</button>`;
+    return `<button type="button" class="chip marcado" data-achado="${a.id}" title="Toque para desmarcar" aria-label="Desmarcar ${esc(a.rotulo)}">${icone(g.icone)} ${esc(a.rotulo)} ${icone('x')}</button>`;
   }).join('');
 }
 
@@ -241,73 +242,76 @@ const TEXTO_CONFIANCA = { boa: 'Correspondência boa', razoavel: 'Correspondênc
 function mostrarResultado(res, atendimento, fotos = []) {
   const el = $('#resultado');
   if (!res.causas.length) {
-    el.innerHTML = `<div class="cartao resumo"><h2>Nada encontrado na base</h2>
-      <p>Tente descrever com mais detalhes: <strong>quando</strong> acontece (frio, quente, em curva, ao frear),
-      <strong>que tipo</strong> de barulho ou luz aparece, e há quanto tempo começou. Se resolverem esse caso,
-      cadastrem na aba <strong>Base</strong> para o app aprender.</p></div>`;
+    el.innerHTML = `<div class="cartao vazio">${icone('search')}
+      <h2 class="secao-titulo" style="margin-top:8px">Nada encontrado na base</h2>
+      <p class="ajuda">Descreva com mais detalhes: <strong>quando</strong> acontece (frio, quente, em curva, ao frear),
+      <strong>que tipo</strong> de barulho ou luz aparece e há quanto tempo começou. Resolveu o caso? Cadastre na aba
+      <strong>Base</strong> para o app aprender.</p></div>`;
     return;
   }
   const [classeUrg, textoUrg] = TEXTO_URGENCIA[res.urgencia] || TEXTO_URGENCIA.baixa;
+  const iconeUrg = { alta: 'triangle-alert', media: 'wrench', baixa: 'check' }[classeUrg];
   const confirmada = atendimento?.causaConfirmada;
 
   let html = `<div class="cartao resumo">
-    <h2>Quadro provável</h2>
-    <p>${res.quadros.map(esc).join(' · ')}</p>
-    <div class="etiquetas">
-      <span class="etiqueta ${classeUrg}">${esc(textoUrg)}</span>
-      <span class="etiqueta">${esc(TEXTO_CONFIANCA[res.confianca] || '')}</span>
-    </div>
-    ${res.achados.length ? `<p class="meta">📷 Na foto / inspeção: ${res.achados.map(esc).join(' · ')}</p>` : ''}
-    ${fotos.length ? `<div class="fotos" style="margin-top:10px">${fotos.map((u, i) =>
+    <p class="meta" style="margin:0">Quadro provável</p>
+    <h2>${res.quadros.map(esc).join(' · ')}</h2>
+    <div class="faixa ${classeUrg}">${icone(iconeUrg)}<span>${esc(textoUrg)}</span></div>
+    <div class="etiquetas"><span class="etiqueta">${esc(TEXTO_CONFIANCA[res.confianca] || '')}</span>
+      ${res.achados.map(a => `<span class="etiqueta">${icone('camera')} ${esc(a)}</span>`).join('')}</div>
+    ${fotos.length ? `<div class="fotos">${fotos.map((u, i) =>
       `<div class="foto"><img src="${u}" alt="Foto ${i + 1} do atendimento" data-ampliar="${u}"></div>`).join('')}</div>` : ''}
-    ${res.codigos.length ? `<h4 style="margin:12px 0 4px;font-size:.78rem;color:var(--suave);text-transform:uppercase">Códigos informados</h4>
-      <ul class="lista-codigos">${res.codigos.map(c => `<li><strong>${esc(c.codigo)}</strong>${esc(c.descricao)}</li>`).join('')}</ul>` : ''}
+    ${res.codigos.length ? `<ul class="lista-codigos">${res.codigos.map(c => `<li><strong>${esc(c.codigo)}</strong>${esc(c.descricao)}</li>`).join('')}</ul>` : ''}
   </div>`;
 
   if (res.avisoAltaTensao) {
-    html += `<div class="cartao alerta"><p>⚡ <strong>Veículo elétrico/híbrido:</strong> cabos laranja e componentes de alta tensão só
-      podem ser manuseados por profissional treinado (NR-10), com EPI e o sistema desenergizado.</p></div>`;
+    html += `<div class="cartao alerta"><p>${icone('zap')}<span><strong>Elétrico/híbrido:</strong> cabos laranja e componentes de alta tensão só
+      podem ser manuseados por profissional treinado (NR-10), com EPI e o sistema desenergizado.</span></p></div>`;
   }
 
+  html += `<h2 class="secao-titulo">Causas prováveis</h2>`;
   html += res.causas.map((c, i) => `
-    <article class="cartao causa">
-      <span class="pos">${i + 1}</span>
-      <h3>${esc(c.nome)}${c.visual ? '<span class="selo visual">📷 visto na foto</span>' : ''}${c.confirmacoes ? `<span class="selo">✔ confirmada ${c.confirmacoes}× na oficina</span>` : ''}</h3>
-      <div class="barra" title="${c.percentual}%"><span style="width:${c.percentual}%"></span></div>
+    <article class="cartao causa${i === 0 ? ' principal' : ''}">
+      <span class="pos" aria-hidden="true">${i + 1}</span>
+      <h3>${esc(c.nome)}</h3>
+      ${c.visual || c.confirmacoes ? `<div class="selos">
+        ${c.visual ? `<span class="selo visual">${icone('camera')} Visto na foto</span>` : ''}
+        ${c.confirmacoes ? `<span class="selo confirmado">${icone('check')} Confirmada ${c.confirmacoes}× na oficina</span>` : ''}</div>` : ''}
+      <div class="prob"><div class="barra" role="img" aria-label="Probabilidade relativa ${c.percentual}%"><span style="width:${c.percentual}%"></span></div><strong>${c.percentual}%</strong></div>
       <p>${esc(c.explicacao)}</p>
       ${c.testes?.length ? `<h4>Como confirmar</h4><ul>${c.testes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${c.pecas?.length ? `<h4>Peças / serviço</h4><ul>${c.pecas.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
-      <p class="meta">Probabilidade relativa: <strong>${c.percentual}%</strong> · Tempo médio: ${esc(c.tempo || '—')} · ${esc(c.sistema || '')}</p>
+      ${c.pecas?.length ? `<h4>Peças e serviço</h4><ul>${c.pecas.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+      <p class="meta">Tempo médio: <strong>${esc(c.tempo || '—')}</strong> · ${esc(c.sistema || '')}</p>
       ${atendimento ? (confirmada
-        ? (confirmada === c.nome ? '<p class="confirmada">✔ Causa confirmada neste atendimento</p>' : '')
-        : `<button class="btn-mini btn-confirmar" data-causa="${esc(c.nome)}">✔ Foi essa a causa</button>`) : ''}
+        ? (confirmada === c.nome ? `<p class="confirmada">${icone('check')} Causa confirmada neste atendimento</p>` : '')
+        : `<button class="btn-mini btn-confirmar" data-causa="${esc(c.nome)}">${icone('check')} Foi essa a causa</button>`) : ''}
     </article>`).join('');
 
   if (atendimento && !confirmada) {
     html += `<div class="cartao">
-      <h2>Foi outra causa?</h2>
+      <h3 class="titulo-cartao">Foi outra causa?</h3>
       <p class="ajuda">Registre o que realmente era. O app aprende e usa isso nos próximos atendimentos parecidos.</p>
-      <div class="outra-causa"><input id="inp-outra-causa" placeholder="Ex.: chicote do sensor de rotação rompido">
+      <div class="outra-causa"><input id="inp-outra-causa" aria-label="Causa real" placeholder="Ex.: chicote do sensor de rotação rompido">
         <button class="btn" id="btn-outra-causa">Salvar</button></div>
     </div>`;
   } else if (confirmada && !res.causas.some(c => c.nome === confirmada)) {
-    html += `<div class="cartao memoria"><p class="confirmada">✔ Causa confirmada: ${esc(confirmada)}</p></div>`;
+    html += `<div class="cartao memoria"><p class="confirmada" style="margin:0">${icone('check')} Causa confirmada: ${esc(confirmada)}</p></div>`;
   }
 
   if (res.casosParecidos.length) {
-    html += `<div class="cartao memoria"><h2>Casos parecidos já resolvidos aqui</h2><ul>
+    html += `<div class="cartao memoria"><h3 class="titulo-cartao">Casos parecidos já resolvidos aqui</h3><ul>
       ${res.casosParecidos.map(c => `<li><strong>${esc([c.veiculo?.marca, c.veiculo?.modelo, c.veiculo?.ano].filter(Boolean).join(' ') || 'Veículo')}</strong>
         (${esc(new Date(c.data).toLocaleDateString('pt-BR'))}): ${esc(c.causaConfirmada)}</li>`).join('')}
     </ul></div>`;
   }
 
-  html += '<button type="button" class="btn secundario btn-novo" id="btn-novo">+ Novo atendimento</button>';
-  html += '<p class="fonte">Diagnóstico gerado offline pela base de conhecimento e pela memória da oficina. Sempre confirme com os testes antes de trocar peças.</p>';
+  html += `<button type="button" class="btn secundario btn-novo" id="btn-novo">${icone('plus')} Novo atendimento</button>`;
+  html += '<p class="fonte">Diagnóstico gerado offline pela base de conhecimento e pela memória da oficina. Confirme com os testes antes de trocar peças.</p>';
   el.innerHTML = html;
 }
 
 $('#resultado').addEventListener('click', e => {
-  if (e.target.id === 'btn-novo') { novoAtendimento(); return; }
+  if (e.target.closest('#btn-novo')) { novoAtendimento(); return; }
   if (!atendimentoAtual) return;
   const btn = e.target.closest('.btn-confirmar');
   if (btn) {
@@ -317,7 +321,7 @@ $('#resultado').addEventListener('click', e => {
     reabrir(atendimentoAtual);
     return;
   }
-  if (e.target.id === 'btn-outra-causa') {
+  if (e.target.closest('#btn-outra-causa')) {
     const valor = $('#inp-outra-causa').value.trim();
     if (!valor) { aviso('Escreva qual foi a causa.'); return; }
     memoria.confirmarCausa(atendimentoAtual.id, valor);
@@ -357,12 +361,13 @@ function renderHistorico() {
     [i.veiculo?.placa, i.veiculo?.marca, i.veiculo?.modelo, i.sintomas, i.causaConfirmada].join(' ').toLowerCase().includes(termo));
   $('#lista-historico').innerHTML = lista.length ? lista.slice(0, 200).map(i => `
     <li data-id="${esc(i.id)}">
-      <span class="data">${esc(new Date(i.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</span>
-      ${i.veiculo?.placa ? `<span class="placa">${esc(i.veiculo.placa)}</span> ` : ''}
-      <strong>${esc([i.veiculo?.tipo === 'moto' ? '🏍️' : '🚗', i.veiculo?.marca, i.veiculo?.modelo, i.veiculo?.ano].filter(Boolean).join(' '))}</strong>
-      <p>${esc(i.sintomas || i.codigos || (i.achados || []).map(id => achadoPorId(id)?.rotulo).filter(Boolean).join(', '))}${i.nFotos ? ` · 📷 ${i.nFotos}` : ''}</p>
-      <p>${i.causaConfirmada ? `<span class="confirmada">✔ ${esc(i.causaConfirmada)}</span>` : `Mais provável: ${esc(i.causas?.[0] || '—')}`}</p>
-    </li>`).join('') : '<p class="ajuda">Nenhum atendimento ainda.</p>';
+      <div class="linha1">${icone(i.veiculo?.tipo === 'moto' ? 'motorbike' : 'car')}
+        ${i.veiculo?.placa ? `<span class="placa">${esc(i.veiculo.placa)}</span>` : ''}
+        <strong>${esc([i.veiculo?.marca, i.veiculo?.modelo, i.veiculo?.ano].filter(Boolean).join(' ') || (i.veiculo?.tipo === 'moto' ? 'Moto' : 'Carro'))}</strong>
+        <span class="data">${esc(new Date(i.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</span></div>
+      <p>${esc(i.sintomas || i.codigos || (i.achados || []).map(id => achadoPorId(id)?.rotulo).filter(Boolean).join(', '))}${i.nFotos ? ` · ${icone('camera')} ${i.nFotos}` : ''}</p>
+      <p>${i.causaConfirmada ? `<span class="confirmada" style="margin:0">${icone('check')} ${esc(i.causaConfirmada)}</span>` : `Mais provável: ${esc(i.causas?.[0] || '—')}`}</p>
+    </li>`).join('') : `<div class="vazio">${icone('clipboard-list')}<p class="ajuda">${termo ? 'Nada encontrado para essa busca.' : 'Nenhum atendimento ainda. Os diagnósticos feitos aparecem aqui.'}</p></div>`;
 }
 $('#busca-placa').addEventListener('input', renderHistorico);
 $('#lista-historico').addEventListener('click', e => {
@@ -383,10 +388,10 @@ function renderBase() {
   $('#n-confirmados').textContent = hist.filter(i => i.causaConfirmada).length;
   $('#lista-extra').innerHTML = extra.length ? extra.map(x => `
     <li data-id="${esc(x.id)}">
-      <strong>${x.veiculos.includes('moto') ? '🏍️' : '🚗'} ${esc(x.titulo)}</strong>
+      <div class="linha1">${icone(x.veiculos.includes('moto') ? 'motorbike' : 'car')}<strong>${esc(x.titulo)}</strong></div>
       <p>Causa: ${esc(x.causas[0]?.nome)}</p>
-      <button class="btn-mini" data-remover="${esc(x.id)}">Remover</button>
-    </li>`).join('') : '<p class="ajuda">Nenhum caso cadastrado ainda.</p>';
+      <button class="btn-mini" data-remover="${esc(x.id)}" style="margin-top:8px">${icone('trash-2')} Remover</button>
+    </li>`).join('') : '<p class="ajuda">Nenhum caso cadastrado ainda. Use o formulário acima para ensinar o primeiro.</p>';
 }
 
 $('#form-conhecimento').addEventListener('submit', e => {
@@ -406,7 +411,7 @@ $('#form-conhecimento').addEventListener('submit', e => {
 });
 
 $('#lista-extra').addEventListener('click', e => {
-  const id = e.target.dataset?.remover;
+  const id = e.target.closest('[data-remover]')?.dataset.remover;
   if (!id) return;
   memoria.removerBaseExtra(id);
   renderBase();
@@ -541,6 +546,7 @@ $('#btn-obd-vivo').addEventListener('click', () => {
 });
 
 // ---------------- início ----------------
+aplicarIcones();
 renderChips();
 renderAchados();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

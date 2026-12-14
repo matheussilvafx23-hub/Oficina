@@ -5,12 +5,12 @@
 const c = (nome, peso, explicacao, testes, pecas, tempo) => ({ nome, peso, explicacao, testes, pecas, tempo });
 
 export const GRUPOS = [
-  { id: 'vazamento', rotulo: '💧 Vazamento' },
-  { id: 'fumaca', rotulo: '💨 Fumaça' },
-  { id: 'pneu', rotulo: '🛞 Pneu' },
-  { id: 'vela', rotulo: '🔥 Vela' },
-  { id: 'painel', rotulo: '⚠️ Luz no painel' },
-  { id: 'peca', rotulo: '🔧 Peça' },
+  { id: 'vazamento', rotulo: 'Vazamento', icone: 'droplet' },
+  { id: 'fumaca', rotulo: 'Fumaça', icone: 'wind' },
+  { id: 'pneu', rotulo: 'Pneu', icone: 'circle-dot' },
+  { id: 'vela', rotulo: 'Vela', icone: 'flame' },
+  { id: 'painel', rotulo: 'Luz no painel', icone: 'triangle-alert' },
+  { id: 'peca', rotulo: 'Peça', icone: 'wrench' },
 ];
 
 export const ACHADOS = [
