@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Oficina · Diagnóstico</title>
+  <meta name="theme-color" content="#16202c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">
+      <span class="logo" aria-hidden="true">⚙</span>
+      <div>
+        <h1>Oficina</h1>
+        <p class="sub">Diagnóstico de carros e motos</p>
+      </div>
+    </div>
+    <span id="status-offline" class="status" title="Funciona sem internet; dados salvos neste aparelho">100% offline</span>
+  </header>
+
+  <nav class="abas" role="tablist">
+    <button class="aba ativa" data-aba="diagnostico" role="tab">Diagnóstico</button>
+    <button class="aba" data-aba="obd" role="tab">OBD-II</button>
+    <button class="aba" data-aba="historico" role="tab">Histórico</button>
+    <button class="aba" data-aba="base" role="tab">Base</button>
+  </nav>
+
+  <main>
+    <!-- ============ DIAGNÓSTICO ============ -->
+    <section id="aba-diagnostico" class="painel ativo">
+      <form id="form-diagnostico" autocomplete="off">
+        <fieldset class="cartao">
+          <legend>Veículo</legend>
+
+          <div class="segmentado" role="radiogroup" aria-label="Tipo de veículo">
+            <label><input type="radio" name="tipo" value="carro" checked><span>🚗 Carro</span></label>
+            <label><input type="radio" name="tipo" value="moto"><span>🏍️ Moto</span></label>
+          </div>
+
+          <label class="campo">Propulsão
+            <select name="propulsao">
+              <option value="flex">Flex / gasolina / etanol</option>
+              <option value="diesel">Diesel</option>
+              <option value="eletrico">Elétrico</option>
+              <option value="hibrido">Híbrido</option>
+              <option value="gnv">GNV</option>
+            </select>
+          </label>
+
+          <div class="grade2">
+            <label class="campo">Marca<input name="marca" placeholder="Ex.: Fiat, Honda, BYD"></label>
+            <label class="campo">Modelo<input name="modelo" placeholder="Ex.: Uno, CG 160"></label>
+            <label class="campo">Ano<input name="ano" inputmode="numeric" maxlength="4" placeholder="2018"></label>
+            <label class="campo">Km<input name="km" inputmode="numeric" placeholder="85000"></label>
+          </div>
+          <label class="campo">Placa<input name="placa" placeholder="ABC1D23" maxlength="8" style="text-transform:uppercase"></label>
+        </fieldset>
+
+        <fieldset class="cartao">
+          <legend>O que o cliente relatou</legend>
+          <div class="chips" id="chips-sintomas"></div>
+          <div class="com-botao">
+            <textarea name="sintomas" rows="4" required
+              placeholder="Ex.: barulho ao frear, puxa para a direita, começou depois de passar num buraco"></textarea>
+            <button type="button" id="btn-voz" class="btn-icone" title="Falar o sintoma" aria-label="Falar o sintoma">🎤</button>
+          </div>
+          <label class="campo">Códigos de falha (opcional)
+            <input name="codigos" placeholder="Ex.: P0301, P0171 — ou leia na aba OBD-II" style="text-transform:uppercase">
+          </label>
+        </fieldset>
+
+        <button type="submit" class="btn-principal" id="btn-diagnosticar">Diagnosticar</button>
+      </form>
+
+      <div id="resultado" aria-live="polite"></div>
+    </section>
+
+    <!-- ============ OBD-II ============ -->
+    <section id="aba-obd" class="painel">
+      <div class="cartao">
+        <h2>Leitura OBD-II</h2>
+        <p class="ajuda">Plugue o adaptador <strong>ELM327</strong> na porta de diagnóstico, ligue a ignição e conecte pelo Chrome:
+          <strong>USB</strong> no notebook ou <strong>Bluetooth BLE (4.0)</strong> no celular Android ou notebook.
+          Adaptadores Bluetooth "clássicos" (senha 1234) não funcionam no navegador do celular.
+          Motos costumam usar conector próprio da marca e precisam de cabo adaptador. Sem adaptador? Use o simulador.</p>
+        <div class="linha-botoes">
+          <button id="btn-obd-usb" class="btn">Conectar USB</button>
+          <button id="btn-obd-ble" class="btn">Conectar Bluetooth</button>
+          <button id="btn-obd-simular" class="btn secundario">Usar simulador</button>
+        </div>
+        <p id="obd-status" class="obd-status">Desconectado</p>
+      </div>
+
+      <div class="cartao" id="obd-painel" hidden>
+        <h2>Códigos de falha</h2>
+        <div class="linha-botoes">
+          <button id="btn-obd-ler" class="btn">Ler códigos</button>
+          <button id="btn-obd-apagar" class="btn perigo">Apagar códigos</button>
+        </div>
+        <ul id="obd-codigos" class="lista-codigos"></ul>
+        <button id="btn-obd-usar" class="btn-principal" hidden>Usar no diagnóstico</button>
+
+        <h2>Dados ao vivo</h2>
+        <div class="medidores">
+          <div class="medidor"><span class="valor" id="m-rpm">—</span><span class="rotulo">RPM</span></div>
+          <div class="medidor"><span class="valor" id="m-temp">—</span><span class="rotulo">Temp. motor °C</span></div>
+          <div class="medidor"><span class="valor" id="m-vel">—</span><span class="rotulo">km/h</span></div>
+          <div class="medidor"><span class="valor" id="m-volt">—</span><span class="rotulo">Bateria V</span></div>
+        </div>
+        <button id="btn-obd-vivo" class="btn secundario">Iniciar leitura ao vivo</button>
+      </div>
+    </section>
+
+    <!-- ============ HISTÓRICO ============ -->
+    <section id="aba-historico" class="painel">
+      <div class="cartao">
+        <h2>Histórico por placa</h2>
+        <input id="busca-placa" class="busca" placeholder="Buscar placa, modelo ou sintoma">
+        <ul id="lista-historico" class="lista-historico"></ul>
+        <p class="ajuda">O histórico fica salvo neste aparelho.</p>
+      </div>
+    </section>
+
+    <!-- ============ BASE ============ -->
+    <section id="aba-base" class="painel">
+      <div class="cartao">
+        <h2>Memória da oficina</h2>
+        <div class="numeros">
+          <div><strong id="n-quadros">0</strong><span>quadros na base</span></div>
+          <div><strong id="n-atendimentos">0</strong><span>atendimentos</span></div>
+          <div><strong id="n-confirmados">0</strong><span>causas confirmadas</span></div>
+        </div>
+        <p class="ajuda">Cada vez que vocês marcam <em>"Foi essa a causa"</em> num diagnóstico, o caso entra na memória
+          e passa a pesar nos próximos diagnósticos parecidos. Tudo fica salvo só neste aparelho e funciona sem internet.</p>
+      </div>
+
+      <form id="form-conhecimento" class="cartao" autocomplete="off">
+        <h2>Ensinar um caso novo</h2>
+        <div class="segmentado" role="radiogroup" aria-label="Vale para">
+          <label><input type="radio" name="tipo" value="carro" checked><span>🚗 Carro</span></label>
+          <label><input type="radio" name="tipo" value="moto"><span>🏍️ Moto</span></label>
+        </div>
+        <label class="campo">Propulsão
+          <select name="prop">
+            <option value="todos">Qualquer</option>
+            <option value="combustao">A combustão (flex, diesel, GNV)</option>
+            <option value="eletrico">Elétrico / híbrido</option>
+          </select>
+        </label>
+        <label class="campo">Sintoma
+          <input name="titulo" required placeholder="Ex.: Uno apaga quando liga o ar-condicionado">
+        </label>
+        <label class="campo">Palavras que o cliente costuma usar (opcional)
+          <input name="palavras" placeholder="Ex.: morre com o ar, apaga no ar ligado">
+        </label>
+        <label class="campo">Causa
+          <input name="causa" required placeholder="Ex.: Atuador de marcha lenta sem compensação">
+        </label>
+        <label class="campo">Como confirmar / resolver (opcional)
+          <textarea name="explicacao" rows="2" placeholder="Ex.: limpar TBI e fazer reaprendizado"></textarea>
+        </label>
+        <button type="submit" class="btn">Salvar na base</button>
+      </form>
+
+      <div class="cartao">
+        <h2>Casos cadastrados pela oficina</h2>
+        <ul id="lista-extra" class="lista-historico"></ul>
+      </div>
+
+      <div class="cartao">
+        <h2>Backup</h2>
+        <p class="ajuda">Os dados ficam no navegador deste aparelho. Exporte de vez em quando e importe no outro aparelho
+          (notebook ↔ celular) para levar o histórico e a memória junto.</p>
+        <div class="linha-botoes">
+          <button id="btn-exportar" class="btn">Exportar backup</button>
+          <label class="btn secundario arquivo">Importar backup<input type="file" id="inp-importar" accept=".json,application/json"></label>
+          <button id="btn-apagar-tudo" class="btn perigo">Apagar tudo</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="aviso" class="aviso" role="status" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
