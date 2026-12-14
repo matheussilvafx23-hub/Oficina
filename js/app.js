@@ -5,7 +5,7 @@ import * as memoria from './memoria.js';
 import { ELM327, SimuladorELM327, suporte } from './obd.js';
 import { GRUPOS, achadosPara, achadoPorId } from './achados-visuais.js';
 import { icone, aplicarIcones } from './icones.js';
-import { sistemaDaFigura, figuraCarro } from './figura.js';
+import { sistemaDaFigura, figuraDo } from './figura.js';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
@@ -265,7 +265,7 @@ function mostrarResultado(res, atendimento, fotos = []) {
     ${res.codigos.length ? `<ul class="lista-codigos">${res.codigos.map(c => `<li><strong>${esc(c.codigo)}</strong>${esc(c.descricao)}</li>`).join('')}</ul>` : ''}
   </div>`;
 
-  const sistema = res.tipo === 'carro' ? sistemaDaFigura(res.causas[0]?.sistema, res.causas[0]?.nome, res.quadros[0]) : null;
+  const sistema = sistemaDaFigura(res.tipo, res.causas[0]?.nome, res.causas[0]?.sistema, res.quadros[0]);
   if (sistema) {
     html += `<figure class="cartao veiculo" id="figura-veiculo" data-ativo="${sistema}">
       <figcaption class="veiculo-topo"><span class="meta" style="margin:0">Onde olhar primeiro</span>
@@ -319,17 +319,17 @@ function mostrarResultado(res, atendimento, fotos = []) {
   html += `<button type="button" class="btn secundario btn-novo" id="btn-novo">${icone('plus')} Novo atendimento</button>`;
   html += '<p class="fonte">Diagnóstico gerado offline pela base de conhecimento e pela memória da oficina. Confirme com os testes antes de trocar peças.</p>';
   el.innerHTML = html;
-  if (sistema) montarFigura(sistema);
+  if (sistema) montarFigura(res.tipo, sistema);
 }
 
-async function montarFigura(sistema) {
+async function montarFigura(tipo, sistema) {
   const fig = $('#figura-veiculo');
   if (!fig) return;
   try {
-    const { FIGURA_CARRO, NOMES_SISTEMAS } = await figuraCarro();
+    const { svg, nomes: NOMES_SISTEMAS } = await figuraDo(tipo);
     if (!fig.isConnected) return;
     const palco = fig.querySelector('.veiculo-palco');
-    palco.innerHTML = FIGURA_CARRO;
+    palco.innerHTML = svg;
     const rotulo = $('#figura-rotulo');
     const marcar = id => {
       palco.querySelectorAll('[data-sistema]').forEach(g => g.classList.toggle('aceso', g.dataset.sistema === id));
