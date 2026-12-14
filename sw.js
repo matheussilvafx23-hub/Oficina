@@ -1,15 +1,18 @@
 // Service worker: guarda o app no aparelho para funcionar sem internet.
 // Ao alterar qualquer arquivo do app, aumente a versão abaixo.
-const VERSAO = 'autoscan-v3';
+const VERSAO = 'autoscan-v4';
 const ARQUIVOS = [
   './',
   'index.html',
   'manifest.webmanifest',
+  'css/anatomia.css',
   'css/estilo.css',
   'js/achados-visuais.js',
   'js/app.js',
   'js/base-conhecimento.js',
   'js/busca.js',
+  'js/figura-carro.js',
+  'js/figura.js',
   'js/diagnostico.js',
   'js/dtc.js',
   'js/icones.js',

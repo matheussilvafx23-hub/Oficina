@@ -9,6 +9,7 @@ Esta é a versão de **apresentação (MVP)**:
 - **Memória da oficina**: quando o mecânico marca *"Foi essa a causa"*, o caso passa a pesar nos próximos diagnósticos parecidos. Funciona como uma busca (RAG) local, sem IA.
 - **OBD-II**: lê códigos de falha e dados ao vivo (RPM, temperatura, velocidade, tensão) com adaptador ELM327, direto no Chrome. Inclui **simulador** para apresentar sem carro.
 - **Fotos**: o mecânico tira ou envia fotos (até 8 por atendimento) e marca o que aparece nelas: cor do vazamento, fumaça, desgaste do pneu, aspecto da vela, luz do painel ou peça danificada. Essas marcações entram no diagnóstico. Nesta versão sem IA o app não analisa a imagem sozinho; a análise automática vem na etapa da IA.
+- **Ilustração do carro (rascunho com a skill Anatomy)**: no resultado, um chassi de carro em corte isométrico acende o sistema da causa mais provável (freios, motor, elétrica, arrefecimento etc.). A versão detalhada e a da moto vêm depois.
 - **Histórico por placa** (com as fotos), **voz** para ditar o sintoma, **backup** para exportar e importar.
 - Todos os dados ficam salvos **no navegador do aparelho** (localStorage; fotos em IndexedDB, reduzidas para até 1280 px).
 
@@ -51,6 +52,9 @@ css/estilo.css           Visual
 js/app.js                Telas, eventos e fluxo
 js/base-conhecimento.js  Base de sintomas → causas (carros, motos, elétricos)
 js/icones.js             Ícones SVG (Lucide)
+js/figura.js             Liga a causa ao sistema da ilustração
+js/figura-carro.js       Ilustração do carro gerada (não editar à mão)
+ferramentas/             Script que gera a ilustração com o kit da skill Anatomy
 js/achados-visuais.js    O que aparece na foto → causas (vazamento, pneu, vela, painel…)
 js/busca.js              Busca local em português (sinônimos + ranking BM25)
 js/diagnostico.js        Junta base, códigos de falha e memória da oficina
@@ -77,3 +81,4 @@ sw.js                    Funcionamento offline (service worker)
 
 - Fontes Barlow, Barlow Condensed, IBM Plex Mono e Orbitron: SIL Open Font License.
 - Ícones: [Lucide](https://lucide.dev), licença ISC.
+- Ilustração feita com o kit da skill [Anatomy](https://github.com/wheresryan22/anatomy), licença MIT.

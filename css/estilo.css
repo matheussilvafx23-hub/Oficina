@@ -351,3 +351,17 @@ textarea { resize: vertical; line-height: 1.45; }
   border-left: 4px solid var(--color-highlight);
 }
 @media (min-width: 768px) { .aviso { bottom: 24px; } }
+
+/* ---------- ilustração do veículo (skill Anatomy) ---------- */
+.veiculo { margin-left: 0; margin-right: 0; }
+.veiculo-topo { display: flex; flex-direction: column; gap: 2px; }
+.veiculo-topo strong { font: 700 var(--text-xl) var(--font-heading); color: var(--color-text); }
+.veiculo-palco { margin: var(--space-2) calc(-1 * var(--space-2)) 0; background: none; }
+.veiculo-palco svg { width: 100%; height: auto; display: block; }
+.veiculo-palco [data-sistema] { cursor: pointer; --anatomy-hi: #A9AEBB; --anatomy-mid: #C3C7D0; --anatomy-lo: #D3D6DD; --anatomy-faint: #E1E3E8; }
+.veiculo-palco [data-sistema].aceso {
+  --anatomy-face: #FFE2BD; --anatomy-top: #FFF0DC; --anatomy-paper: #FFE2BD;
+  --anatomy-shade-0: #F2AE5C; --anatomy-shade-1: #F5BE7A; --anatomy-shade-2: #F8CD97; --anatomy-shade-3: #FBDCB3;
+  --anatomy-hi: #7A3F00; --anatomy-mid: #B35F00; --anatomy-lo: #D98A2B; --anatomy-faint: #EDB46A;
+}
+.veiculo-palco [data-sistema].aceso .iso-edge { stroke-width: 1.2px; }

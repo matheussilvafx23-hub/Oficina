@@ -141,6 +141,7 @@ export function diagnosticar({ veiculo, sintomas, codigos: codigosTexto, achados
       : coberturaTopo >= 0.25 ? 'razoavel' : 'baixa';
 
   return {
+    tipo,
     causas: lista,
     quadros: relevantes.filter(r => r.score >= topo * 0.6).map(r => r.entrada.titulo),
     urgencia: lista.length ? urgencia : null,
