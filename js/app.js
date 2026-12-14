@@ -3,6 +3,7 @@ import { BASE, SINTOMAS_RAPIDOS } from './base-conhecimento.js';
 import { descreverDTC } from './dtc.js';
 import * as memoria from './memoria.js';
 import { ELM327, SimuladorELM327, suporte } from './obd.js';
+import { GRUPOS, achadosPara, achadoPorId } from './achados-visuais.js';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
@@ -76,7 +77,99 @@ $('#chips-sintomas').addEventListener('click', e => {
   ta.value = ta.value.trim() ? `${ta.value.trim()}, ${chip.textContent.toLowerCase()}` : chip.textContent;
   ta.focus();
 });
-form.addEventListener('change', e => { if (['tipo', 'propulsao'].includes(e.target.name)) renderChips(); });
+form.addEventListener('change', e => { if (['tipo', 'propulsao'].includes(e.target.name)) { renderChips(); renderAchados(); } });
+
+// ---------------- fotos ----------------
+let fotosPendentes = []; // [{ blob, url }]
+
+// Reduz a foto (máx. 1280 px, JPEG) para não lotar o aparelho
+async function comprimir(arquivo) {
+  try {
+    const img = await createImageBitmap(arquivo);
+    const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * escala);
+    cv.height = Math.round(img.height * escala);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    img.close?.();
+    return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.78)) || arquivo;
+  } catch { return arquivo; }
+}
+
+async function adicionarArquivos(lista) {
+  const arquivos = [...lista].filter(f => f.type.startsWith('image/'));
+  if (fotosPendentes.length + arquivos.length > 8) aviso('Máximo de 8 fotos por atendimento.');
+  for (const f of arquivos.slice(0, 8 - fotosPendentes.length)) {
+    const blob = await comprimir(f);
+    fotosPendentes.push({ blob, url: URL.createObjectURL(blob) });
+  }
+  renderFotos();
+  if (arquivos.length && !achadosSel.size) aviso('Foto adicionada. Agora marque o que aparece nela.');
+}
+
+function renderFotos() {
+  $('#fotos-previa').innerHTML = fotosPendentes.map((f, i) => `
+    <div class="foto"><img src="${f.url}" alt="Foto ${i + 1} do atendimento" data-ampliar="${f.url}">
+      <button type="button" data-remover-foto="${i}" aria-label="Remover foto">✕</button></div>`).join('');
+}
+
+function limparFotos() {
+  fotosPendentes.forEach(f => URL.revokeObjectURL(f.url));
+  fotosPendentes = [];
+  renderFotos();
+}
+
+for (const id of ['#inp-camera', '#inp-galeria']) {
+  $(id).addEventListener('change', async e => { await adicionarArquivos(e.target.files); e.target.value = ''; });
+}
+$('#fotos-previa').addEventListener('click', e => {
+  const i = e.target.dataset.removerFoto;
+  if (i === undefined) return;
+  URL.revokeObjectURL(fotosPendentes[i].url);
+  fotosPendentes.splice(Number(i), 1);
+  renderFotos();
+});
+
+// Ampliar foto
+document.addEventListener('click', e => {
+  const url = e.target.dataset?.ampliar;
+  if (!url) return;
+  $('#visor img').src = url;
+  $('#visor').hidden = false;
+});
+$('#visor').addEventListener('click', () => { $('#visor').hidden = true; });
+
+// ---------------- o que aparece na foto ----------------
+const achadosSel = new Set();
+let grupoAberto = null;
+
+function renderAchados() {
+  const { tipo, propulsao } = lerVeiculo();
+  const disponiveis = achadosPara(tipo, propulsao);
+  for (const id of [...achadosSel]) if (!disponiveis.some(a => a.id === id)) achadosSel.delete(id);
+  const grupos = GRUPOS.filter(g => disponiveis.some(a => a.grupo === g.id));
+  if (grupoAberto && !grupos.some(g => g.id === grupoAberto)) grupoAberto = null;
+  $('#grupos-achados').innerHTML = grupos.map(g =>
+    `<button type="button" class="chip${g.id === grupoAberto ? ' grupo-ativo' : ''}" data-grupo="${g.id}">${esc(g.rotulo)}</button>`).join('');
+  $('#opcoes-achados').innerHTML = grupoAberto ? disponiveis.filter(a => a.grupo === grupoAberto).map(a =>
+    `<button type="button" class="chip${achadosSel.has(a.id) ? ' marcado' : ''}" data-achado="${a.id}">${achadosSel.has(a.id) ? '✔ ' : ''}${esc(a.rotulo)}</button>`).join('') : '';
+  $('#achados-marcados').innerHTML = [...achadosSel].map(id => {
+    const a = achadoPorId(id);
+    const g = GRUPOS.find(x => x.id === a.grupo);
+    return `<button type="button" class="chip marcado" data-achado="${a.id}" title="Toque para desmarcar">${esc(g.rotulo.split(' ')[0])} ${esc(a.rotulo)} ✕</button>`;
+  }).join('');
+}
+
+form.addEventListener('click', e => {
+  const g = e.target.closest('[data-grupo]');
+  if (g) { grupoAberto = grupoAberto === g.dataset.grupo ? null : g.dataset.grupo; renderAchados(); return; }
+  const a = e.target.closest('[data-achado]');
+  if (a) {
+    const id = a.dataset.achado;
+    achadosSel.has(id) ? achadosSel.delete(id) : achadosSel.add(id);
+    renderAchados();
+  }
+});
 
 // Voz (Chrome no Android e no notebook)
 const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -104,18 +197,38 @@ if (!Reconhecimento) {
 
 let atendimentoAtual = null;
 
-form.addEventListener('submit', e => {
+form.addEventListener('submit', async e => {
   e.preventDefault();
   const veiculo = lerVeiculo();
   const sintomas = form.elements.sintomas.value.trim();
   const codigos = form.elements.codigos.value.trim().toUpperCase();
-  if (!sintomas && !codigos) { aviso('Descreva o sintoma ou informe um código de falha.'); return; }
+  const achados = [...achadosSel];
+  if (!sintomas && !codigos && !achados.length) { aviso('Descreva o sintoma, informe um código ou marque o que aparece na foto.'); return; }
 
-  const res = diagnosticar({ veiculo, sintomas, codigos });
-  atendimentoAtual = res.causas.length ? memoria.salvarAtendimento({ veiculo, sintomas, codigos, causas: res.causas }) : null;
-  mostrarResultado(res, atendimentoAtual);
+  const res = diagnosticar({ veiculo, sintomas, codigos, achados });
+  atendimentoAtual = null;
+  if (res.causas.length) {
+    atendimentoAtual = memoria.salvarAtendimento({ veiculo, sintomas, codigos, achados, causas: res.causas, nFotos: fotosPendentes.length });
+    if (fotosPendentes.length) {
+      try { await memoria.salvarFotos(atendimentoAtual.id, fotosPendentes.map(f => f.blob)); }
+      catch { aviso('Não consegui salvar as fotos neste aparelho (armazenamento cheio?).'); }
+    }
+  }
+  mostrarResultado(res, atendimentoAtual, fotosPendentes.map(f => f.url));
   $('#resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+
+function novoAtendimento() {
+  form.reset();
+  achadosSel.clear();
+  grupoAberto = null;
+  limparFotos();
+  atendimentoAtual = null;
+  $('#resultado').innerHTML = '';
+  renderChips();
+  renderAchados();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 // ---------------- resultado ----------------
 const TEXTO_URGENCIA = {
@@ -125,7 +238,7 @@ const TEXTO_URGENCIA = {
 };
 const TEXTO_CONFIANCA = { boa: 'Correspondência boa', razoavel: 'Correspondência razoável', baixa: 'Correspondência fraca: detalhe mais o sintoma' };
 
-function mostrarResultado(res, atendimento) {
+function mostrarResultado(res, atendimento, fotos = []) {
   const el = $('#resultado');
   if (!res.causas.length) {
     el.innerHTML = `<div class="cartao resumo"><h2>Nada encontrado na base</h2>
@@ -144,6 +257,9 @@ function mostrarResultado(res, atendimento) {
       <span class="etiqueta ${classeUrg}">${esc(textoUrg)}</span>
       <span class="etiqueta">${esc(TEXTO_CONFIANCA[res.confianca] || '')}</span>
     </div>
+    ${res.achados.length ? `<p class="meta">📷 Na foto / inspeção: ${res.achados.map(esc).join(' · ')}</p>` : ''}
+    ${fotos.length ? `<div class="fotos" style="margin-top:10px">${fotos.map((u, i) =>
+      `<div class="foto"><img src="${u}" alt="Foto ${i + 1} do atendimento" data-ampliar="${u}"></div>`).join('')}</div>` : ''}
     ${res.codigos.length ? `<h4 style="margin:12px 0 4px;font-size:.78rem;color:var(--suave);text-transform:uppercase">Códigos informados</h4>
       <ul class="lista-codigos">${res.codigos.map(c => `<li><strong>${esc(c.codigo)}</strong>${esc(c.descricao)}</li>`).join('')}</ul>` : ''}
   </div>`;
@@ -156,7 +272,7 @@ function mostrarResultado(res, atendimento) {
   html += res.causas.map((c, i) => `
     <article class="cartao causa">
       <span class="pos">${i + 1}</span>
-      <h3>${esc(c.nome)}${c.confirmacoes ? `<span class="selo">✔ confirmada ${c.confirmacoes}× na oficina</span>` : ''}</h3>
+      <h3>${esc(c.nome)}${c.visual ? '<span class="selo visual">📷 visto na foto</span>' : ''}${c.confirmacoes ? `<span class="selo">✔ confirmada ${c.confirmacoes}× na oficina</span>` : ''}</h3>
       <div class="barra" title="${c.percentual}%"><span style="width:${c.percentual}%"></span></div>
       <p>${esc(c.explicacao)}</p>
       ${c.testes?.length ? `<h4>Como confirmar</h4><ul>${c.testes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -185,11 +301,13 @@ function mostrarResultado(res, atendimento) {
     </ul></div>`;
   }
 
+  html += '<button type="button" class="btn secundario btn-novo" id="btn-novo">+ Novo atendimento</button>';
   html += '<p class="fonte">Diagnóstico gerado offline pela base de conhecimento e pela memória da oficina. Sempre confirme com os testes antes de trocar peças.</p>';
   el.innerHTML = html;
 }
 
 $('#resultado').addEventListener('click', e => {
+  if (e.target.id === 'btn-novo') { novoAtendimento(); return; }
   if (!atendimentoAtual) return;
   const btn = e.target.closest('.btn-confirmar');
   if (btn) {
@@ -210,8 +328,16 @@ $('#resultado').addEventListener('click', e => {
 });
 
 // Reabre um atendimento salvo (histórico)
-function reabrir(item) {
+async function reabrir(item) {
   atendimentoAtual = item;
+  achadosSel.clear();
+  (item.achados || []).forEach(id => achadosSel.add(id));
+  limparFotos();
+  if (item.nFotos) {
+    const blobs = await memoria.lerFotos(item.id).catch(() => []);
+    fotosPendentes = blobs.map(blob => ({ blob, url: URL.createObjectURL(blob) }));
+    renderFotos();
+  }
   const v = item.veiculo || {};
   form.elements.tipo.value = v.tipo || 'carro';
   form.elements.propulsao.value = v.propulsao || 'flex';
@@ -219,8 +345,9 @@ function reabrir(item) {
   form.elements.sintomas.value = item.sintomas || '';
   form.elements.codigos.value = item.codigos || '';
   renderChips();
-  const res = diagnosticar({ veiculo: v, sintomas: item.sintomas, codigos: item.codigos });
-  mostrarResultado(res, item);
+  renderAchados();
+  const res = diagnosticar({ veiculo: v, sintomas: item.sintomas, codigos: item.codigos, achados: item.achados || [] });
+  mostrarResultado(res, item, fotosPendentes.map(f => f.url));
 }
 
 // ---------------- histórico ----------------
@@ -233,7 +360,7 @@ function renderHistorico() {
       <span class="data">${esc(new Date(i.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</span>
       ${i.veiculo?.placa ? `<span class="placa">${esc(i.veiculo.placa)}</span> ` : ''}
       <strong>${esc([i.veiculo?.tipo === 'moto' ? '🏍️' : '🚗', i.veiculo?.marca, i.veiculo?.modelo, i.veiculo?.ano].filter(Boolean).join(' '))}</strong>
-      <p>${esc(i.sintomas || i.codigos)}</p>
+      <p>${esc(i.sintomas || i.codigos || (i.achados || []).map(id => achadoPorId(id)?.rotulo).filter(Boolean).join(', '))}${i.nFotos ? ` · 📷 ${i.nFotos}` : ''}</p>
       <p>${i.causaConfirmada ? `<span class="confirmada">✔ ${esc(i.causaConfirmada)}</span>` : `Mais provável: ${esc(i.causas?.[0] || '—')}`}</p>
     </li>`).join('') : '<p class="ajuda">Nenhum atendimento ainda.</p>';
 }
@@ -285,8 +412,8 @@ $('#lista-extra').addEventListener('click', e => {
   renderBase();
 });
 
-$('#btn-exportar').addEventListener('click', () => {
-  const dados = JSON.stringify(memoria.exportarTudo(), null, 2);
+$('#btn-exportar').addEventListener('click', async () => {
+  const dados = JSON.stringify(await memoria.exportarTudo());
   const url = URL.createObjectURL(new Blob([dados], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
@@ -301,8 +428,8 @@ $('#inp-importar').addEventListener('change', async e => {
   const arq = e.target.files[0];
   if (!arq) return;
   try {
-    const r = memoria.importarTudo(JSON.parse(await arq.text()));
-    aviso(`Backup importado: ${r.atendimentos} atendimentos e ${r.conhecimentos} casos cadastrados.`);
+    const r = await memoria.importarTudo(JSON.parse(await arq.text()));
+    aviso(`Backup importado: ${r.atendimentos} atendimentos, ${r.conhecimentos} casos cadastrados e ${r.fotos} fotos.`);
     renderBase();
   } catch (err) {
     aviso(err.message || 'Não consegui ler este arquivo.');
@@ -310,10 +437,9 @@ $('#inp-importar').addEventListener('change', async e => {
   e.target.value = '';
 });
 
-doisToques($('#btn-apagar-tudo'), () => {
-  memoria.apagarTudo();
-  atendimentoAtual = null;
-  $('#resultado').innerHTML = '';
+doisToques($('#btn-apagar-tudo'), async () => {
+  await memoria.apagarTudo();
+  novoAtendimento();
   aviso('Todos os dados deste aparelho foram apagados.');
   renderBase();
 });
@@ -416,6 +542,7 @@ $('#btn-obd-vivo').addEventListener('click', () => {
 
 // ---------------- início ----------------
 renderChips();
+renderAchados();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

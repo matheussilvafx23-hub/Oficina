@@ -5,6 +5,7 @@ import { BASE } from './base-conhecimento.js';
 import { IndiceBM25, semAcento } from './busca.js';
 import { descreverDTC, extrairCodigos } from './dtc.js';
 import { casosResolvidos, listarBaseExtra } from './memoria.js';
+import { achadoPorId } from './achados-visuais.js';
 
 const ORDEM_URGENCIA = { baixa: 0, media: 1, alta: 2 };
 
@@ -23,11 +24,12 @@ function dtcCasa(entrada, codigos) {
 
 const chaveCausa = nome => semAcento(nome).replace(/[^a-z0-9]+/g, ' ').trim();
 
-export function diagnosticar({ veiculo, sintomas, codigos: codigosTexto }) {
+export function diagnosticar({ veiculo, sintomas, codigos: codigosTexto, achados: idsAchados = [] }) {
   const tipo = veiculo.tipo || 'carro';
   const propulsao = veiculo.propulsao || 'flex';
   const codigos = extrairCodigos(codigosTexto);
   const codigosDescritos = codigos.map(c => ({ codigo: c, descricao: descreverDTC(c) }));
+  const visuais = idsAchados.map(achadoPorId).filter(Boolean);
 
   // 1) Entradas que valem para este veículo
   const entradas = [...listarBaseExtra(), ...BASE]
@@ -35,7 +37,7 @@ export function diagnosticar({ veiculo, sintomas, codigos: codigosTexto }) {
   const porId = new Map(entradas.map(e => [e.id, e]));
 
   // 2) Busca por sintomas (o texto dos códigos também entra na busca)
-  const consulta = [sintomas, ...codigosDescritos.map(c => c.descricao)].join(' ');
+  const consulta = [sintomas, ...codigosDescritos.map(c => c.descricao), ...visuais.map(a => a.busca || '')].join(' ');
   const indice = new IndiceBM25(entradas.map(e => ({
     id: e.id,
     texto: `${e.titulo} ${e.titulo} ${e.palavras} ${e.sistema}`,
@@ -72,6 +74,17 @@ export function diagnosticar({ veiculo, sintomas, codigos: codigosTexto }) {
       else causas.set(k, { ...c, pontos, quadro: r.entrada.titulo, sistema: r.entrada.sistema, confirmacoes: 0 });
     }
   });
+
+  // 4b) Achados visuais (foto / inspeção) reforçam ou trazem causas
+  const baseVisual = Math.max(0.5, ...[...causas.values()].map(c => c.pontos));
+  for (const a of visuais) {
+    for (const c of a.causas || []) {
+      const k = chaveCausa(c.nome);
+      const atual = causas.get(k);
+      if (atual) { atual.pontos += baseVisual * 1.0 * c.peso; atual.visual = a.rotulo; }
+      else causas.set(k, { ...c, pontos: baseVisual * 1.3 * c.peso, quadro: 'Achado visual', sistema: 'Inspeção / foto', confirmacoes: 0, visual: a.rotulo });
+    }
+  }
 
   // 5) Memória da oficina: casos parecidos já resolvidos
   const casos = casosResolvidos().filter(c => (c.veiculo?.tipo || 'carro') === tipo);
@@ -118,12 +131,13 @@ export function diagnosticar({ veiculo, sintomas, codigos: codigosTexto }) {
   lista.forEach(c => { c.percentual = Math.max(1, Math.round(c.pontos / soma * 100)); });
 
   // Urgência do quadro principal (e de outros quase tão prováveis quanto ele)
-  const urgencia = relevantes.filter(r => r.score >= topo * 0.8).reduce((u, r) =>
-    ORDEM_URGENCIA[r.entrada.urgencia] > ORDEM_URGENCIA[u] ? r.entrada.urgencia : u, 'baixa');
+  const urgencias = [...relevantes.filter(r => r.score >= topo * 0.8).map(r => r.entrada.urgencia),
+    ...visuais.map(a => a.urgencia).filter(Boolean)];
+  const urgencia = urgencias.reduce((u, x) => ORDEM_URGENCIA[x] > ORDEM_URGENCIA[u] ? x : u, 'baixa');
 
   const coberturaTopo = relevantes[0]?.cobertura || 0;
   const confianca = !lista.length ? 'nenhuma'
-    : (relevantes[0]?.dtc.length || coberturaTopo >= 0.5) ? 'boa'
+    : (relevantes[0]?.dtc.length || visuais.some(a => a.causas) || coberturaTopo >= 0.5) ? 'boa'
       : coberturaTopo >= 0.25 ? 'razoavel' : 'baixa';
 
   return {
@@ -132,6 +146,7 @@ export function diagnosticar({ veiculo, sintomas, codigos: codigosTexto }) {
     urgencia: lista.length ? urgencia : null,
     confianca,
     codigos: codigosDescritos,
+    achados: visuais.map(a => a.rotulo),
     casosParecidos: casosParecidos.map(c => c.caso),
     avisoAltaTensao: propulsao === 'eletrico' || propulsao === 'hibrido',
   };

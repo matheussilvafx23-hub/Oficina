@@ -18,7 +18,7 @@ const EXPRESSOES = [
   [/\bluz (da|de) injecao\b|\bluz do motor\b|\bluz da injecao\b|\bcheck engine\b/g, ' luzinjecao '],
   [/\bnao carrega\b|\bnao esta carregando\b|\bparou de carregar\b/g, ' naocarrega '],
   [/\bmotor de arranque\b|\bmotor de partida\b/g, ' arranque '],
-  [/\bfumaca (branca|azul|azulada|preta)\b/g, ' fumaca$1 '],
+  [/\bfumaca (branca|azulada|azul|preta)\b/g, (_, cor) => ` f${cor === 'azulada' ? 'azul' : cor} `],
   [/\bpedal (baixo|mole|esponjoso|afundando)\b/g, ' pedalmole '],
   [/\bready\b|\bpronto para rodar\b/g, ' ready '],
   [/\balta tensao\b/g, ' altatensao '],

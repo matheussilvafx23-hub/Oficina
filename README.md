@@ -8,8 +8,9 @@ Esta é a versão de **apresentação (MVP)**:
 - **Carros e motos**, a combustão (flex, diesel, GNV), **elétricos e híbridos**.
 - **Memória da oficina**: quando o mecânico marca *"Foi essa a causa"*, o caso passa a pesar nos próximos diagnósticos parecidos. Funciona como uma busca (RAG) local, sem IA.
 - **OBD-II**: lê códigos de falha e dados ao vivo (RPM, temperatura, velocidade, tensão) com adaptador ELM327, direto no Chrome. Inclui **simulador** para apresentar sem carro.
-- **Histórico por placa**, **voz** para ditar o sintoma, **backup** para exportar e importar.
-- Todos os dados ficam salvos **no navegador do aparelho** (localStorage).
+- **Fotos**: o mecânico tira ou envia fotos (até 8 por atendimento) e marca o que aparece nelas: cor do vazamento, fumaça, desgaste do pneu, aspecto da vela, luz do painel ou peça danificada. Essas marcações entram no diagnóstico. Nesta versão sem IA o app não analisa a imagem sozinho; a análise automática vem na etapa da IA.
+- **Histórico por placa** (com as fotos), **voz** para ditar o sintoma, **backup** para exportar e importar.
+- Todos os dados ficam salvos **no navegador do aparelho** (localStorage; fotos em IndexedDB, reduzidas para até 1280 px).
 
 ## Como publicar (GitHub Pages)
 
@@ -40,10 +41,11 @@ index.html               Telas do app
 css/estilo.css           Visual
 js/app.js                Telas, eventos e fluxo
 js/base-conhecimento.js  Base de sintomas → causas (carros, motos, elétricos)
+js/achados-visuais.js    O que aparece na foto → causas (vazamento, pneu, vela, painel…)
 js/busca.js              Busca local em português (sinônimos + ranking BM25)
 js/diagnostico.js        Junta base, códigos de falha e memória da oficina
 js/dtc.js                Dicionário de códigos de falha (DTC)
-js/memoria.js            Histórico, casos confirmados e backup (localStorage)
+js/memoria.js            Histórico, casos confirmados, fotos e backup
 js/obd.js                ELM327 por USB (Web Serial) e Bluetooth (Web Bluetooth) + simulador
 sw.js                    Funcionamento offline (service worker)
 ```
@@ -55,7 +57,7 @@ sw.js                    Funcionamento offline (service worker)
 
 ## Próximas etapas
 
-1. **IA**: enviar sintomas e códigos para um modelo de IA por meio de um servidor intermediário (a chave da API não pode ficar no site público).
+1. **IA**: analisar as fotos automaticamente e enviar sintomas e códigos para um modelo de IA por meio de um servidor intermediário (a chave da API não pode ficar no site público).
 2. **Visual com a skill Anatomy**: ilustração interativa do carro ou da moto destacando o sistema suspeito.
 3. **Sincronizar dados** entre os aparelhos da oficina.
 

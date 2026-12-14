@@ -27,12 +27,12 @@ export function listarHistorico() {
   return ler(CHAVES.historico, []);
 }
 
-export function salvarAtendimento({ veiculo, sintomas, codigos, causas }) {
+export function salvarAtendimento({ veiculo, sintomas, codigos, causas, achados = [], nFotos = 0 }) {
   const lista = listarHistorico();
   const item = {
     id: novoId(),
     data: new Date().toISOString(),
-    veiculo, sintomas, codigos,
+    veiculo, sintomas, codigos, achados, nFotos,
     causas: causas.slice(0, 5).map(c => c.nome),
     causaConfirmada: null,
   };
@@ -56,8 +56,60 @@ export function confirmarCausa(id, nomeCausa, observacao = '') {
 }
 
 export function removerAtendimento(id) {
+  removerFotos(id);
   return gravar(CHAVES.historico, listarHistorico().filter(i => i.id !== id));
 }
+
+// ---------- fotos (IndexedDB: aguenta imagens melhor que o localStorage) ----------
+let conexaoDB = null;
+function abrirDB() {
+  if (conexaoDB) return conexaoDB;
+  conexaoDB = new Promise((resolve, reject) => {
+    const req = indexedDB.open('oficina', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('fotos');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => { conexaoDB = null; reject(req.error); };
+  });
+  return conexaoDB;
+}
+
+async function operacao(modo, fn) {
+  const db = await abrirDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('fotos', modo);
+    const req = fn(tx.objectStore('fotos'));
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export const salvarFotos = (id, blobs) => operacao('readwrite', st => st.put(blobs, id));
+export const lerFotos = async id => (await operacao('readonly', st => st.get(id))) || [];
+export const removerFotos = id => operacao('readwrite', st => st.delete(id)).catch(() => {});
+
+async function todasFotos() {
+  const db = await abrirDB();
+  return new Promise((resolve, reject) => {
+    const saida = {};
+    const tx = db.transaction('fotos', 'readonly');
+    tx.objectStore('fotos').openCursor().onsuccess = ev => {
+      const cur = ev.target.result;
+      if (!cur) return;
+      saida[cur.key] = cur.value;
+      cur.continue();
+    };
+    tx.oncomplete = () => resolve(saida);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+const blobParaDataURL = blob => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
+const dataURLParaBlob = url => fetch(url).then(r => r.blob());
 
 // Casos já resolvidos: a "memória" da oficina usada nos próximos diagnósticos.
 export function casosResolvidos() {
@@ -88,16 +140,24 @@ export function removerBaseExtra(id) {
 }
 
 // ---------- backup ----------
-export function exportarTudo() {
-  return {
-    app: 'Oficina', versao: 1, exportadoEm: new Date().toISOString(),
+export async function exportarTudo({ comFotos = true } = {}) {
+  const dados = {
+    app: 'Oficina', versao: 2, exportadoEm: new Date().toISOString(),
     historico: listarHistorico(),
     baseExtra: listarBaseExtra(),
+    fotos: {},
   };
+  if (comFotos) {
+    const fotos = await todasFotos().catch(() => ({}));
+    for (const [id, blobs] of Object.entries(fotos)) {
+      dados.fotos[id] = await Promise.all(blobs.map(blobParaDataURL));
+    }
+  }
+  return dados;
 }
 
 // Junta o backup com o que já existe, sem duplicar (pelo id).
-export function importarTudo(dados) {
+export async function importarTudo(dados) {
   if (!dados || dados.app !== 'Oficina') throw new Error('Arquivo não é um backup do Oficina.');
   const juntar = (atual, novo) => {
     const ids = new Set(atual.map(i => i.id));
@@ -107,10 +167,17 @@ export function importarTudo(dados) {
   const extra = juntar(listarBaseExtra(), dados.baseExtra);
   gravar(CHAVES.historico, hist);
   gravar(CHAVES.baseExtra, extra);
-  return { atendimentos: hist.length, conhecimentos: extra.length };
+  let nFotos = 0;
+  for (const [id, urls] of Object.entries(dados.fotos || {})) {
+    if ((await lerFotos(id)).length) continue;
+    await salvarFotos(id, await Promise.all(urls.map(dataURLParaBlob)));
+    nFotos += urls.length;
+  }
+  return { atendimentos: hist.length, conhecimentos: extra.length, fotos: nFotos };
 }
 
-export function apagarTudo() {
+export async function apagarTudo() {
   localStorage.removeItem(CHAVES.historico);
   localStorage.removeItem(CHAVES.baseExtra);
+  await operacao('readwrite', st => st.clear()).catch(() => {});
 }
